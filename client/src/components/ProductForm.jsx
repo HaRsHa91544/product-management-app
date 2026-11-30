@@ -56,7 +56,7 @@ function ProductForm() {
             value = Number(value);
         }
 
-        // Removes server validation errors when there are changes in 
+        // Removes server validation errors when there are changes in input fields
         if (Object.keys(serverValidationErrors).length != 0)
             setServerValidationErrors({});
 

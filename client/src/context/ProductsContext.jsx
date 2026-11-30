@@ -25,7 +25,7 @@ export function ProductsProvider({ children }) {
             }
         })();
     }, []);
-    
+
 
     return <ProductsContext value={productsContextValue}>
         {children}

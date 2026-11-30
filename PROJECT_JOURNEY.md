@@ -125,6 +125,21 @@ The final changes fixed two more issues and then removed an unnecessary piece of
   Mongoose schema, and the Zod add validator (Nov 21). The presence of `product.id` now
   decides whether the form adds or updates.
 
+### Phase 8: Optimizations and clearer responsibilities (Nov 23 - Nov 27)
+
+The last set of changes was about readability and keeping each piece focused.
+
+- Moved `editProduct` out of `useProductActions` and into `ProductActions`. The hook no
+  longer knows about the form context or opens the form.
+- Changed `deleteProduct` to return a rejected promise on failure. `ProductActions` now shows
+  the delete error and re-enables the button with a new `enableButton` utility.
+- Added `handleServiceErrors` to turn network (`TypeError`) or bad-response (`SyntaxError`)
+  failures into a friendly message instead of repeating the same check in every action.
+- `ProductForm` now clears server validation errors as soon as the user changes an input.
+- Split the long submit condition into `canUpdate`, `hasValidationErrors`, and
+  `isSubmitAllowed`, and gave the delete/view handlers clear names.
+- `ProductsContext` now shows a fixed friendly message when the first product fetch fails.
+
 ---
 
 ## 3. Simple architecture
@@ -179,6 +194,13 @@ Browser component
 
 It decides whether to add or update by checking `product.id`, updates the products state
 after success, and passes the server's error details back to the form when something fails.
+It no longer opens the form or fills it with a product. That is UI work and now lives in
+`ProductActions`.
+
+The hook now owns only two data jobs:
+
+- `saveProduct(product)` - add or update a product.
+- `deleteProduct(id)` - remove a product, or reject with an error if the request fails.
 
 ### How the form knows "Add" or "Update"
 
@@ -203,13 +225,26 @@ There are two validation layers, and they now work together:
 2. The server validates again with Zod. If it rejects a request, the response contains an
    `errors` object such as `{ "price": "Minimum product price must be ₹1" }`.
 3. The service files attach that `errors` object to the thrown error as its `cause`.
-4. `useProductActions` rejects with that `cause`.
-5. `ProductForm` saves it in local state called `serverValidationErrors`.
+4. `useProductActions` catches every failure and calls `handleServiceErrors`. This utility
+   changes a network (`TypeError`) or JSON parsing (`SyntaxError`) failure into the friendly
+   message "Something went wrong!", then rejects with the error object.
+5. `ProductForm` saves `error.cause || error` in local state called
+   `serverValidationErrors`. This handles both field errors from the server and general
+   errors such as a failed network request.
 6. Each `InputField` shows `clientError || serverError`, so the message appears directly
-   under the field that caused it.
+   under the field that caused it. A general `message` is shown under the stock field.
+7. As soon as the user types again, `serverValidationErrors` is cleared so old messages do
+   not stay on the screen.
 
 This is why the general `productSubmitError` state is no longer needed in
 `ProductFormContext`.
+
+Two small helpers support this flow:
+
+- `disableButton` disables a button before a request and `enableButton` turns it back on if
+  the request fails.
+- `handleServiceErrors` keeps the same friendly error handling in add, update and delete
+  instead of writing it three times.
 
 ### Backend
 
@@ -283,8 +318,9 @@ responses and hides MongoDB's internal `_id` and `__v` fields.
    in MongoDB.
 7. The new product comes back in the response and is added to the products state.
 8. Only after success, the form is cleared, its server errors are reset, and it closes.
-9. If the request fails, the server's field errors are shown under the matching inputs and
-   the form stays open so the user does not lose their input.
+9. If the request fails, `handleServiceErrors` normalizes unexpected errors, `ProductForm`
+   stores `error.cause || error`, and the messages appear under the matching inputs. The form
+   stays open so the user does not lose their input, and typing clears the old server errors.
 
 ---
 
@@ -537,6 +573,66 @@ was not reliably marking the saved product as existing.
 **Lesson:** A duplicate flag is a second source of truth. When real data already answers the
 question (here, "does this product have an id?"), use that instead of maintaining a flag.
 
+### Problem 21: The action hook was doing UI work
+
+**What happened:** `useProductActions` used `ProductFormContext` to fill the form and open it
+inside `editProduct`. It also accepted a `setDeleteError` setter from the caller. The hook was
+handling both product data and form UI state.
+
+**Solution:**
+- Moved `editProduct` into `ProductActions`, which already has access to the form context.
+- Removed `useProductForm` from the hook completely.
+- `deleteProduct(id)` now returns a rejected promise on failure instead of taking a setter.
+- `ProductActions` catches that error, shows `deleteError`, and calls `enableButton` so the
+  user can try again.
+
+**Lesson:** Hooks should own data work and components should own UI state. Passing a state
+setter into a hook is usually a sign that the work belongs in the component.
+
+### Problem 22: Unexpected errors gave technical messages
+
+**What happened:** A failed `fetch` throws a `TypeError` and bad JSON throws a
+`SyntaxError`. Their raw messages are not friendly for users. The same check was also
+repeated in the add, update and delete catch blocks. The form assumed every error had a
+`cause`, which is not true for a plain network error.
+
+**Solution:**
+- Created `handleServiceErrors` which changes `TypeError` and `SyntaxError` into
+  "Something went wrong!" and rejects with the error object.
+- All three actions now call this one utility. A small follow-up fixed a missed `e` argument
+  in the delete action.
+- `ProductForm` stores `error.cause || error`, so it works for both server field errors and
+  general errors. The general `message` is shown under the stock field.
+- `ProductsContext` now shows a fixed friendly message when the initial GET fails.
+
+**Lesson:** Normalize unexpected errors in one place. Design the UI to accept both field
+error objects and plain error messages.
+
+### Problem 23: Server errors stayed after the user started fixing the form
+
+**What happened:** Once the server showed errors under the inputs, those messages stayed
+there until the form closed, even after the user typed a correct value.
+
+**Solution:** `inputChangeHandler` now clears `serverValidationErrors` as soon as the user
+changes any input.
+
+**Lesson:** Remove stale error messages as soon as the user takes action that may fix them.
+
+### Problem 24: Long conditions and inline handlers were hard to read
+
+**What happened:** The submit button condition was a long chain of `!validationErrors...`
+checks with a nested ternary at the end. `ProductActions` also had several inline arrow
+functions in the JSX.
+
+**Solution:**
+- Added `canUpdate`, `hasValidationErrors`, and `isSubmitAllowed` with clear names in
+  `ProductForm`.
+- Gave `ProductActions` handlers clear names such as `handleProductSelect`,
+  `handleDeleteBtnClick`, and `handleDeleteBtnReset`.
+
+**Lesson:** Name the intermediate values and handlers. A reader should understand the
+condition without having to parse a long expression.
+
 ---
 
 ## 6. The main lessons, in beginner language
@@ -566,6 +662,14 @@ question (here, "does this product have an id?"), use that instead of maintainin
     lose the user's input.
 15. **Use data you already have as the source of truth.** `id` tells you if a product exists;
     a separate `isExists` flag only creates another thing to keep in sync.
+16. **Keep hooks focused on data and components focused on UI.** Do not pass UI setters into
+    a data hook just to open a form.
+17. **Normalize unexpected errors once.** Network and JSON failures should become friendly
+    messages in one shared utility.
+18. **Clear stale errors when the user edits.** Old error messages should not stay after the
+    user has changed the value.
+19. **Name intermediate values and handlers.** `canUpdate` and `hasValidationErrors` are
+    easier to read than one long boolean expression.
 
 ---
 
@@ -582,7 +686,7 @@ product-management-app/
 |   |   +-- errors/             Validation message constants used by the form
 |   |   +-- hooks/              useProductActions
 |   |   +-- services/           fetch calls to the API
-|   |   +-- utils/              validation, filtering, button helper
+|   |   +-- utils/            validation, filtering, button and error helpers
 |   |   +-- styles/             CSS files
 |   |   +-- main.jsx
 |   +-- vite.config.js          base path for GitHub Pages
@@ -665,6 +769,9 @@ This project started as a small React practice app and grew in clear stages:
    nothing has changed.
 10. Make form closing safe during async requests and simplify the model by removing
     `isExists`; `id` now decides add versus update.
+11. Optimize responsibilities and error handling: move edit UI back to `ProductActions`,
+    normalize service errors in one utility, clear stale form errors, and name conditions
+    clearly.
 
 The biggest takeaway is not any single library. It is the habit of noticing duplication,
 unclear responsibilities, and repeated bugs, then moving code so that each piece has one
