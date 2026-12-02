@@ -34,7 +34,7 @@ server.post(
     addProduct
 );
 
-server.put(
+server.patch(
     '/products/:id',
     requestValidator(updateProductValidator),
     updateProduct

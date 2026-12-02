@@ -1,9 +1,9 @@
-const updateProductService = async (product) => {
+const updateProductService = async (product) => {    
     const API_URL = import.meta.env.VITE_API_URL;
     const { id } = product;
 
     const req = await fetch(API_URL + 'products/' + id, {
-        method: 'PUT',
+        method: 'PATCH',
         headers: {
             'Content-type': 'application/json'
         },
