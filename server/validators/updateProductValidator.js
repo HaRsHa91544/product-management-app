@@ -34,7 +34,8 @@ const updateProductValidator = z.object({
         (value) => value != undefined
     ),
     {
-        message: 'At least one field must be provided'
+        path: ['message'],
+        message: 'At least one field must be updated'
     }
 );
 
