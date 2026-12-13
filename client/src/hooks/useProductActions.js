@@ -13,6 +13,11 @@ function useProductActions() {
         // Updates the existing product
         if (product.id) {
             const updatedFields = getUpdatedFields(products, product);
+
+            if (!updatedFields) {
+                throw new Error('At least one field must be updated');
+            }
+
             try {
                 const updatedProduct = await updateProductService(updatedFields);
                 setProducts(products.map(p => {

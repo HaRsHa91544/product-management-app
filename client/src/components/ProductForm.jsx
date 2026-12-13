@@ -74,7 +74,8 @@ function ProductForm() {
                 closeProductForm(e);
             })
             .catch((error) => {
-                // Here error.cause contains errors object from server response. 
+                // Here error.cause contains errors object from server response.
+                error.name = '';
                 setServerValidationErrors(error.cause || error);
             });
     }

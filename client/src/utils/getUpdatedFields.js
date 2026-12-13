@@ -5,16 +5,22 @@ const getUpdatedFields = (existingProducts, updatedProduct) => {
 
     updatedFields.id = updatedProduct.id;
 
+    let isExistingProductChanged = false;
+
     if (existingProduct) {
         Object.keys(existingProduct)
             .forEach(k => {
                 if (existingProduct[k] !== updatedProduct[k]) {
+                    isExistingProductChanged = true;
                     updatedFields[k] = updatedProduct[k];
                 }
             });
     }
 
-    return updatedFields;
+    if (isExistingProductChanged)
+        return updatedFields;
+    
+    return null;
 };
 
 export default getUpdatedFields;
