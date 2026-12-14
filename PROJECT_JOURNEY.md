@@ -140,6 +140,22 @@ The last set of changes was about readability and keeping each piece focused.
   `isSubmitAllowed`, and gave the delete/view handlers clear names.
 - `ProductsContext` now shows a fixed friendly message when the first product fetch fails.
 
+### Phase 9: True PATCH updates and better no-change errors (Dec 2 - Dec 13)
+
+The update flow was made more accurate.
+
+- Changed the product update route from `PUT` to `PATCH`, both in the server route and in
+  the client service (Dec 2).
+- Added `getUpdatedFields` to compare the form product with the original product and build a
+  small object containing only changed fields plus the `id`.
+- Updated `useProductActions.saveProduct` to send that patch object instead of the whole
+  product.
+- Fixed Issue #20: the Zod "no field provided" error now uses `path: ['message']` and the
+  message "At least one field must be updated", so the UI can display it (Dec 4).
+- Improved the no-change guard: `getUpdatedFields` returns `null` when nothing changed, the
+  hook throws a clear error before calling the API, and the form clears `error.name` before
+  storing the error (Dec 13).
+
 ---
 
 ## 3. Simple architecture
@@ -209,9 +225,11 @@ There is no longer an `isExists` flag anywhere in the data model:
 - A fresh form has no `id`, so the button says **Add Product** and `saveProduct` sends a
   `POST /products` request.
 - Clicking Edit puts a real product into the form, including its `id`. The button then says
-  **Update Product** and `saveProduct` sends a `PUT /products/:id` request.
+  **Update Product** and `saveProduct` sends a `PATCH /products/:id` request.
 - The same `id` check also decides whether to compare the form with the stored product and
   block an update when nothing changed.
+- For updates, `getUpdatedFields` sends only the `id` and the fields that actually changed.
+  If nothing changed, it returns `null` and the save action stops before calling the API.
 
 This is simpler because the mode is derived from data the app already has, instead of being
 stored as a second flag that can get out of sync.
@@ -256,7 +274,7 @@ server.js
   |
   +-- express.json()          reads JSON request bodies
   +-- cors middleware         allows only known frontend origins
-  +-- requestValidator(zod)   checks the request body for POST and PUT
+  +-- requestValidator(zod)   checks the request body for POST and PATCH
   |
   +-- controller              getProducts / addProduct / updateProduct / deleteProduct
         |
@@ -285,7 +303,7 @@ Routes:
 |--------|-----------------|----------------|
 | GET    | `/products`     | List products  |
 | POST   | `/products`     | Add a product  |
-| PUT    | `/products/:id` | Update product |
+| PATCH  | `/products/:id` | Update product |
 | DELETE | `/products/:id` | Delete product |
 
 The database document has these fields:
@@ -313,10 +331,13 @@ responses and hides MongoDB's internal `_id` and `__v` fields.
    least one field changes.
 4. On submit, the button is disabled to stop double clicks, then `saveProduct` runs. The form
    is not closed yet; it waits for the request to finish.
-5. `saveProduct` calls `addProductService`, which sends a `POST /products` request.
-6. The server validates the body with Zod, creates the product with Mongoose, and saves it
-   in MongoDB.
-7. The new product comes back in the response and is added to the products state.
+5. `saveProduct` calls `addProductService` for a new product. For an existing product it
+   first builds a small patch with only changed fields and then calls `updateProductService`,
+   which sends a `PATCH /products/:id` request.
+6. The server validates the body with Zod, updates/creates with Mongoose rules, and saves the
+   result in MongoDB.
+7. The saved product comes back in the response and is added or replaced in the products
+   state.
 8. Only after success, the form is cleared, its server errors are reset, and it closes.
 9. If the request fails, `handleServiceErrors` normalizes unexpected errors, `ProductForm`
    stores `error.cause || error`, and the messages appear under the matching inputs. The form
@@ -541,6 +562,19 @@ evaluated in the wrong order.
 **Lesson:** Avoid pointless network requests. When mixing `&&` and `?:`, use parentheses to
 make the intended order obvious, and test the exact edge case you are fixing.
 
+### Problem 18b: The update used PUT and sent the whole product
+
+**What happened:** The update route used `PUT` and the client sent the full product object.
+That worked, but it did not clearly express the real action: only some fields changed.
+
+**Solution:**
+- Changed the route and service to `PATCH /products/:id`.
+- Added `getUpdatedFields` to build a small object with `id` and only the changed fields.
+- `saveProduct` now sends that patch object to the API.
+
+**Lesson:** Use the HTTP method that matches the action. `PATCH` is a better fit when you
+are changing part of a resource.
+
 ### Problem 19: The form unmounted while a save was still running (Issue #18)
 
 **What happened:** The submit button's click bubbled up to the form overlay. The overlay's
@@ -604,6 +638,8 @@ repeated in the add, update and delete catch blocks. The form assumed every erro
 - `ProductForm` stores `error.cause || error`, so it works for both server field errors and
   general errors. The general `message` is shown under the stock field.
 - `ProductsContext` now shows a fixed friendly message when the initial GET fails.
+- For local action errors, `ProductForm` clears `error.name` before storing the error so the
+  displayed message stays clean.
 
 **Lesson:** Normalize unexpected errors in one place. Design the UI to accept both field
 error objects and plain error messages.
@@ -632,6 +668,23 @@ functions in the JSX.
 
 **Lesson:** Name the intermediate values and handlers. A reader should understand the
 condition without having to parse a long expression.
+
+### Problem 25: "No field updated" errors were not useful to the user (Issue #20)
+
+**What happened:** The backend's "no field provided" Zod error did not have a field path the
+UI could display clearly, and the client still needed a clean local guard when no field
+actually changed.
+
+**Solution:**
+- The update Zod validator now uses `path: ['message']` and the message
+  "At least one field must be updated".
+- `getUpdatedFields` returns `null` when nothing changed.
+- `useProductActions` throws a clear `Error` before calling the API when it gets `null`.
+- `ProductForm` clears `error.name` and stores `error.cause || error`, so the message is
+  shown in a simple way.
+
+**Lesson:** A validation error is only helpful when the user can see it. Backend errors need
+a predictable shape, and the client should also stop unnecessary requests early.
 
 ---
 
@@ -670,6 +723,8 @@ condition without having to parse a long expression.
     user has changed the value.
 19. **Name intermediate values and handlers.** `canUpdate` and `hasValidationErrors` are
     easier to read than one long boolean expression.
+20. **Send only what changed.** A PATCH with changed fields is clearer than sending the whole
+    object again.
 
 ---
 
@@ -772,6 +827,8 @@ This project started as a small React practice app and grew in clear stages:
 11. Optimize responsibilities and error handling: move edit UI back to `ProductActions`,
     normalize service errors in one utility, clear stale form errors, and name conditions
     clearly.
+12. Make updates real PATCH requests: send only changed fields, block no-change updates, and
+    show a clear "no field updated" error.
 
 The biggest takeaway is not any single library. It is the habit of noticing duplication,
 unclear responsibilities, and repeated bugs, then moving code so that each piece has one
