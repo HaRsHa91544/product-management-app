@@ -1,6 +1,6 @@
 import Product from "../models/Product.js";
 
-export const deleteProductTest = async () => {
+const deleteProductTest = async () => {
     const testProduct = await Product.create({
         name: 'Product',
         price: 1000,
@@ -19,17 +19,19 @@ export const deleteProductTest = async () => {
         const result = await Product.findById(testProduct._id);
 
         if (result || !req.ok) {
-            throw new Error('Test Failed');
+            throw new Error('Delete Product Test Failed');
         }
 
-        console.log('Test Success');
+        console.log('Delete Product Test Success');
     }
 
     catch (e) {
-        console.log(e);
+        throw e;
     }
 
     finally {
         await Product.findByIdAndDelete(testProduct._id);
     }
 };
+
+export default deleteProductTest;
