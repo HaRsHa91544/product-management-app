@@ -21,8 +21,6 @@ const deleteProductTest = async () => {
         if (result || !req.ok) {
             throw new Error('Delete Product Test Failed');
         }
-
-        console.log('Delete Product Test Success');
     }
 
     catch (e) {

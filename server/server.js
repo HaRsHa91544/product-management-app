@@ -13,6 +13,7 @@ import deleteProduct from './controllers/deleteProduct.js';
 import addProductValidator from './validators/addProductValidator.js';
 import updateProductValidator from './validators/updateProductValidator.js';
 import cors from './middlewares/cors.js';
+import testsRunner from './tests/testsRunner.js';
 
 dotenv.config();
 
@@ -53,6 +54,7 @@ server.listen(PORT, async () => {
     try {
         await mongoose.connect(MONGODB_URI);
         console.log('Connected to MongoDB Cluster!\n\n');
+        await testsRunner();
     }
     catch (e) {
         console.log('==== Failed to connect to MongoDB Cluster! ====\n\n');
