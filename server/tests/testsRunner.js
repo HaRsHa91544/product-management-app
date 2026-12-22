@@ -1,11 +1,12 @@
-import addProductTest from "./addProduct.js";
-import updateProductTest from "./updateProduct.js";
-import deleteProductTest from "./deleteProduct.js";
+import addProductTest from "./integration/addProduct.js";
+import updateProductTest from "./integration/updateProduct.js";
+import deleteProductTest from "./integration/deleteProduct.js";
+import updateProductUnitTest from "./unit/updateProductTest.js";
 
 const testsRunner = async () => {
     let passed = 0, failed = 0;
 
-    const tests = [addProductTest, updateProductTest, deleteProductTest];
+    const tests = [addProductTest, updateProductTest, deleteProductTest, updateProductUnitTest];
 
     for (const test of tests) {
         try {

@@ -1,4 +1,4 @@
-import Product from "../models/Product.js";
+import Product from "../../models/Product.js";
 
 const updateProductTest = async () => {
     let createdProduct;
@@ -34,6 +34,10 @@ const updateProductTest = async () => {
         }
 
         const result = await Product.findById(createdProduct._id);
+
+        if (!result) {
+            throw new Error('Update product test failed');
+        }
 
         const isUpdateSuccess = Object.keys(testUpdatedProduct).every(k => result[k] === testUpdatedProduct[k]);
 

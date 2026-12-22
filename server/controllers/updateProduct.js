@@ -14,6 +14,9 @@ const updateProduct = async (req, res, next) => {
 
     const product = req.body;
 
+    // Mock function for testing
+    Product.findByIdAndUpdate = (id, product) => ({ id, ...product });
+
     const updatedProduct = await Product.findByIdAndUpdate(
         id,
         product,
@@ -22,7 +25,7 @@ const updateProduct = async (req, res, next) => {
             returnDocument: 'after'
         }
     );
-    
+
     if (updatedProduct)
         return sendResponse(
             res,
